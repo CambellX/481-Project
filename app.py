@@ -1,10 +1,10 @@
-import datetime
 from flask import Flask, render_template, request, make_response, redirect
 import requests
 import jwt
 import hashlib
 import secrets
 import sqlite3
+import time
 import uuid
 from functools import wraps
 import re
@@ -16,20 +16,44 @@ ALGO = "HS256"
 #taken from https://regex101.com/library/SOgUIV
 EMAIL_REGEX = r"^((?!\.)[\w\-_.]*[^.])(@\w+)(\.\w+(\.\w+)?[^.\W])$"
 
+DATABASE_URL = "database.db"
+
 app = Flask(__name__, template_folder="templates", static_folder="static")
 
-def setup_DB():
-    connector = sqlite3.connect("database.db")
+def setup_db():
+    connector = sqlite3.connect(DATABASE_URL)
     cursor = connector.cursor()
 
     cursor.execute(f"""CREATE TABLE IF NOT EXISTS users(
-    ID TEXt PRIMARY KEY NOT NULL UNIQUE,
+    id TEXT PRIMARY KEY NOT NULL UNIQUE,
     username TEXT NOT NULL UNIQUE,
     email TEXT NOT NULL UNIQUE,
     password TEXT NOT NULL,
     created_at TEXT NOT NULL
     );
     """)
+
+    cursor.execute(f"""
+    CREATE TABLE IF NOT EXISTS quizzes(
+    id TEXT PRIMARY KEY NOT NULL UNIQUE,
+    owner_id TEXT NOT NULL REFERENCES users(id),
+    title TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+    )""")
+
+    cursor.execute(f"""
+    CREATE TABLE IF NOT EXISTS questions(
+    quiz_id TEXT NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    choices TEXT NOT NULL,
+    correct_index INTEGER NOT NULL,
+    time_limit INTEGER NOT NULL
+    )
+    """)
+
+    connector.commit()
+    connector.close()
 
 # function to determine if a user is logged in. return their user id if so
 def login_required(f):
@@ -71,20 +95,21 @@ def login():
     password_digest = hashlib.sha256(password.encode('utf-8')).hexdigest()
 
     # fetch the user
-    conn = sqlite3.connect("database.db")
+    conn = sqlite3.connect(DATABASE_URL)
     cursor = conn.cursor()
 
     user = cursor.execute(f"SELECT * FROM users WHERE username = ? AND password = ?", (username, password_digest)).fetchone()
 
     if not user:
+        conn.close()
         return render_template('login.html', message='Invalid username or password')
 
     # make the jwt token
-    time = datetime.datetime.now(datetime.timezone.utc)
+    time_now = int(time.time())
     payload = {
         "sub": user[0], #user[0] is the id
-        "iat": time,
-        "exp": time + datetime.timedelta(minutes=30) # expire in 30 min
+        "iat": time_now,
+        "exp": time_now + (30 * 60) # expire in 30 min
     }
 
     token = jwt.encode(payload, SECRET, algorithm=ALGO)
@@ -111,7 +136,7 @@ def register():
     if not re.match(EMAIL_REGEX, email):
         return render_template('register.html', message='Enter a valid email')
     # get db
-    conn = sqlite3.connect("database.db")
+    conn = sqlite3.connect(DATABASE_URL)
     cursor = conn.cursor()
 
     # try inserting the new user in
@@ -122,12 +147,13 @@ def register():
         username,
         email,
         hashlib.sha256(password.encode('utf-8')).hexdigest(), # password digest
-        datetime.datetime.now(datetime.timezone.utc) #time now
+        int(time.time()) #time now
     ))
         conn.commit()
 
-
-    except sqlite3.IntegrityError:
+    # error = user taken
+    except Exception as e:
+        conn.close()
         return render_template('register.html', message='Username already taken')
 
     return redirect('/login')
@@ -137,6 +163,62 @@ def register():
 def dashboard(user_id):
     return render_template("dashboard.html")
 
+# TODO:
+# every input should come in via json()
+# front-end should auto parse the input into json
+# make sure validate all the inputs and stuff
+@app.route('/create_quiz', methods=['GET', 'POST'])
+@login_required
+def create_quiz(user_id):
+    if request.method == 'GET':
+        return render_template("create_quiz.html")
+
+    # TODO finish this later
+
+@app.route('/edit/<quiz_id>', methods=['GET', 'POST'])
+@login_required
+def edit_quiz(user_id, quiz_id):
+    conn = sqlite3.connect(DATABASE_URL)
+    cursor = conn.cursor()
+
+    # get the current quiz
+    quiz = cursor.execute(
+        "SELECT * FROM quizzes WHERE id = ? AND owner_id = ?", (quiz_id, user_id)
+    ).fetchone()
+
+    # if it doesnt exist then leave
+    if not quiz:
+        conn.close()
+        return redirect("/dashboard")
+
+    # returns an array
+    if request.method == 'GET':
+        questions = cursor.execute(
+            "SELECT * FROM questions WHERE quiz_id = ? ORDER BY position", (quiz_id,)
+        ).fetchall()
+        conn.close()
+        return render_template('edit_quiz.html', quiz=quiz, questions=questions)
+
+    # do the rest later
+    data = request.get_json()
+
+@app.route('/api/delete_quiz/<quiz_id>', methods=["POST"]) 
+@login_required
+def delete_quiz(user_id, quiz_id):
+    conn = sqlite3.connect(DATABASE_URL)
+    conn.execute("PRAGMA foreign_keys = ON")
+    response = conn.execute("DELETE FROM quizzes WHERE id = ? AND owner_id = ?", (quiz_id, user_id))
+    conn.commit()
+    conn.close()
+
+    if not response.rowcount:
+        return "Failed to delete quiz"
+
+    return "Quiz has been deleted"
+    
+        
+
+
 if __name__ == "__main__":
-    setup_DB()
+    setup_db()
     app.run(host="0.0.0.0", port=3000)
