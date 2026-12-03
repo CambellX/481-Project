@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <style>
+
+        </style>
+    </head>
+
+    <body>
+        <form action="/create_quiz" id="quiz_form">
+            <input type="text" id="quiz_name" name="quiz_name" value="Untitled Quiz" required>
+            <div id="questions"></div>
+            <button type="button" id="add_question">Add question</button>
+            <button type="submit" id="create_quiz">Create quiz</button>
+        </form>
+        <div id="question_selection">
+            <div id="pick_question_type" hidden></div>
+        </div>
+        <p id="err"></p>
+        <script src="../static/js/create-quiz.js"></script>
+        <script>
+            let add_questionEl = document.querySelector("#add_question")
+            // easier in json and lets us easily add more types of questions in the future
+            const QUESTION_TYPES = {
+                    multiple_choice: {
+                        name: "Multiple Choice",
+                        func: addMultipleChoiceQuestion
+                    },
+                    text: {
+                        name: "Short Answer",
+                        func: addTextQuestion
+                    },
+            }
+
+            const pickerEl = document.querySelector("#pick_question_type")
+            // iterate through the keys
+            for (const type in QUESTION_TYPES) {
+                //get the name and function of each key
+                const { name, func } = QUESTION_TYPES[type]
+                
+                //make a button and assign it a name and onclick handler
+                const button = document.createElement("button")
+                button.type = "button"
+                button.textContent = name
+                //make the picker invisible when not clicked
+                button.onclick = () => {
+                    pickerEl.hidden = true
+                    func()
+                }
+
+                //add that button to the end
+                pickerEl.appendChild(button)
+            }
+
+            // clicking the add_question will make the type selection visible
+            add_questionEl.onclick = () => pickerEl.hidden = !pickerEl.hidden
+            
+            // submit quiz button
+            form_El.addEventListener("submit", (e) => {
+                e.preventDefault()
+                submitQuiz()
+            })
+        </script>
+    </body>
+</html>

@@ -8,6 +8,7 @@ import time
 import uuid
 from functools import wraps
 import re
+import requests
 
 # auth secret stuff
 SECRET = secrets.token_urlsafe(32)
@@ -18,6 +19,7 @@ EMAIL_REGEX = r"^((?!\.)[\w\-_.]*[^.])(@\w+)(\.\w+(\.\w+)?[^.\W])$"
 
 DATABASE_URL = "database.db"
 
+OPEN_TRIVIA_URL = "https://opentdb.com/api_config.php"
 app = Flask(__name__, template_folder="templates", static_folder="static")
 
 def setup_db():
@@ -216,9 +218,13 @@ def delete_quiz(user_id, quiz_id):
 
     return "Quiz has been deleted"
     
-        
+
+# @app.route('/api/fetch_trivia', methods=['POST'])
+# @login_required
+# def fetch_trivia(user_id, quiz_id):
 
 
 if __name__ == "__main__":
     setup_db()
     app.run(host="0.0.0.0", port=3000)
+
