@@ -14,6 +14,7 @@ function addMultipleChoiceQuestion() {
     newDiv.className = "question multiple-choice"
     newDiv.innerHTML = `
         <input type="text" class="question_text" placeholder="Question" required>
+        <label>Seconds: <input type="number" class="time_limit" value="20" min="5" max="300" required></label>
         <div class="options"></div>
         <button type="button" class="add_option">Add Option</button>
         <button type="button" class="remove">Delete</button>
@@ -44,6 +45,7 @@ function addMultipleChoiceQuestion() {
 }
 /*
     Adds a text question option to the quiz.
+    Also all of this is useless because i found out we only care about mcq
 */
 function addTextQuestion() {
     const newDiv = document.createElement("div")
@@ -99,14 +101,14 @@ async function submitQuiz() {
     // TODO: Make this work for not just multiple choice
     for (const questionEl of questions) {
         const text = questionEl.querySelector(".question_text").value ?? ""
-        const base_info = {text}
+        const base_info = {text, time_limit: Number(questionEl.querySelector(".time_limit").value)}
 
         if (questionEl.classList.contains("multiple-choice")) {
             json.questions.push({
                 type: "multiple_choice",
                 ...base_info, //put in all the base info. TODO: add time_limit to base_info
                 choices: [...questionEl.querySelectorAll(".q_option")].map(el => el.value), // select all of the choices mapped to their values
-                answer_index: Number(questionEl.querySelector("input[type='radio']:checked").value), //get the checked answer choice
+                correct_index: Number(questionEl.querySelector("input[type='radio']:checked").value), //get the checked answer choice
             })
         }
         else if (questionEl.classList.contains("short_answer")) {
@@ -124,8 +126,8 @@ async function submitQuiz() {
         body: JSON.stringify(json)
         })
 
-        if (!response.ok) {
-            throw new Error("An error has occured")
+        if (response.error) {
+            document.querySelector("#err").innerText = response.error
         }
 
         window.location.href="/dashboard"

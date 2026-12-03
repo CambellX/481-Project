@@ -3,59 +3,23 @@ import requests
 import jwt
 import hashlib
 import secrets
-import sqlite3
 import time
 import uuid
 from functools import wraps
 import re
-import requests
+import db
+import quizzes
 
-# auth secret stuff
+# This logs you out every time the server resets cuz new secret
 SECRET = secrets.token_urlsafe(32)
 ALGO = "HS256"
 
 #taken from https://regex101.com/library/SOgUIV
 EMAIL_REGEX = r"^((?!\.)[\w\-_.]*[^.])(@\w+)(\.\w+(\.\w+)?[^.\W])$"
 
-DATABASE_URL = "database.db"
-
 OPEN_TRIVIA_URL = "https://opentdb.com/api_config.php"
+
 app = Flask(__name__, template_folder="templates", static_folder="static")
-
-def setup_db():
-    connector = sqlite3.connect(DATABASE_URL)
-    cursor = connector.cursor()
-
-    cursor.execute(f"""CREATE TABLE IF NOT EXISTS users(
-    id TEXT PRIMARY KEY NOT NULL UNIQUE,
-    username TEXT NOT NULL UNIQUE,
-    email TEXT NOT NULL UNIQUE,
-    password TEXT NOT NULL,
-    created_at TEXT NOT NULL
-    );
-    """)
-
-    cursor.execute(f"""
-    CREATE TABLE IF NOT EXISTS quizzes(
-    id TEXT PRIMARY KEY NOT NULL UNIQUE,
-    owner_id TEXT NOT NULL REFERENCES users(id),
-    title TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-    )""")
-
-    cursor.execute(f"""
-    CREATE TABLE IF NOT EXISTS questions(
-    quiz_id TEXT NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE,
-    position INTEGER NOT NULL,
-    text TEXT NOT NULL,
-    choices TEXT NOT NULL,
-    correct_index INTEGER NOT NULL,
-    time_limit INTEGER NOT NULL
-    )
-    """)
-
-    connector.commit()
-    connector.close()
 
 # function to determine if a user is logged in. return their user id if so
 def login_required(f):
@@ -77,12 +41,35 @@ def login_required(f):
         return f(decoded_token["sub"], *args, **kwargs)
     return wrapper
 
-            
+# Gets the currently logged in user. Used to get the current user performing actions
+# and for a top nav bar later to display ur username.
+def getLoggedInUser():
+    token = request.cookies.get("token")
+
+    if not token:
+        return None
+
+    try:
+        decoded_token = jwt.decode(token, SECRET, algorithms=[ALGO])
+    except Exception as e:
+        return None
+
+    conn = db.get_conn()
+    user = conn.execute("SELECT id, username FROM users WHERE id = ?", (decoded_token,)).fetchone()
+    conn.close()
+
+    if not user: return None
+
+    return {"id": user[0], "username": user[1]}
+
+#https://flask.palletsprojects.com/en/stable/templating/
+@app.context_processor
+def inject_user():
+    return {"current_user": getLoggedInUser}
 
 @app.route('/', methods=['GET'])
 def index():
-    if request.method == 'GET':
-        return redirect('/dashboard')
+    return redirect('/dashboard')
     
 
 @app.route('/login', methods=['GET', 'POST'])
@@ -97,9 +84,8 @@ def login():
     password_digest = hashlib.sha256(password.encode('utf-8')).hexdigest()
 
     # fetch the user
-    conn = sqlite3.connect(DATABASE_URL)
+    conn = db.get_conn()
     cursor = conn.cursor()
-
     user = cursor.execute(f"SELECT * FROM users WHERE username = ? AND password = ?", (username, password_digest)).fetchone()
 
     if not user:
@@ -127,18 +113,20 @@ def login():
 def register():
     if request.method == 'GET':
         return render_template('register.html')
-    
+
+    # get all the values, ensure everything is a string so no shenanigans can happen
     username = str(request.form['username']).strip()
     email = str(request.form['email']).strip()
     password = str(request.form['password'])
 
+    # check if username exists, email exists, and pass not too short
     if not username or len(password) < 6 or not email:
         return render_template('register.html', message="Fill in all fields and Make password 6+ chars")
 
     if not re.match(EMAIL_REGEX, email):
         return render_template('register.html', message='Enter a valid email')
     # get db
-    conn = sqlite3.connect(DATABASE_URL)
+    conn = db.get_conn()
     cursor = conn.cursor()
 
     # try inserting the new user in
@@ -160,27 +148,50 @@ def register():
 
     return redirect('/login')
 
+@app.route("/api/logout", methods=['GET'])
+def logout():
+    response = redirect('/login')
+    response.delete_cookie("token")
+    return response
+
+# dashboard will show all of your quizzes. Later add an href to the quizzes
 @app.route('/dashboard', methods=['GET'])
 @login_required
-def dashboard(user_id):
-    return render_template("dashboard.html")
+def dashboard(user_id: str):
+    return render_template("dashboard.html", my_quizzes=quizzes.show_quizzes(user_id))
 
-# TODO:
-# every input should come in via json()
-# front-end should auto parse the input into json
-# make sure validate all the inputs and stuff
-@app.route('/create_quiz', methods=['GET', 'POST'])
+# create a quiz, let the api handle everything else
+@app.route('/create_quiz', methods=['GET'])
 @login_required
-def create_quiz(user_id):
-    if request.method == 'GET':
-        return render_template("create_quiz.html")
+def create_quiz(user_id: str):
+    return render_template("create_quiz.html")
 
-    # TODO finish this later
+# creates a quiz, relies on quizzes.py to handle most of the functionality.
+@app.route('/api/create_quiz', methods=['POST'])
+@login_required
+def create_quiz_api(user_id: str):
+    quiz_data = request.get_json()
 
+    name = str(quiz_data["name"]).strip()
+    if not name:
+        return {"Error": "Add a quiz name!"}
+
+    if not quiz_data["questions"] or len(quiz_data["questions"]) == 0:
+        return {"Error: Can't submit empty quiz!"}
+
+    # parse_quiz_data only returns something when an error happens
+    error = quizzes.parse_quiz_data(quiz_data)
+    if error:
+        return {"Error": error}
+
+    quiz_id = quizzes.create_quiz(user_id, name, quiz_data["questions"])
+    return {"id": quiz_id}
+
+# edits a quiz, need to fix this later since we got a mismatch 100% and its not that important rn
 @app.route('/edit/<quiz_id>', methods=['GET', 'POST'])
 @login_required
-def edit_quiz(user_id, quiz_id):
-    conn = sqlite3.connect(DATABASE_URL)
+def edit_quiz(user_id: str, quiz_id: str):
+    conn = db.get_conn()
     cursor = conn.cursor()
 
     # get the current quiz
@@ -204,19 +215,23 @@ def edit_quiz(user_id, quiz_id):
     # do the rest later
     data = request.get_json()
 
+    conn = db.get_conn()
+    cursor = conn.cursor()
+
 @app.route('/api/delete_quiz/<quiz_id>', methods=["POST"]) 
 @login_required
-def delete_quiz(user_id, quiz_id):
-    conn = sqlite3.connect(DATABASE_URL)
+def delete_quiz(user_id: str, quiz_id: str):
+    conn = db.get_conn()
+    # pragma enables cascade to work. read db.py for more info
     conn.execute("PRAGMA foreign_keys = ON")
     response = conn.execute("DELETE FROM quizzes WHERE id = ? AND owner_id = ?", (quiz_id, user_id))
     conn.commit()
     conn.close()
 
     if not response.rowcount:
-        return "Failed to delete quiz"
+        return {"Error": "Failed to delete quiz"}
 
-    return "Quiz has been deleted"
+    return {"Result": "Quiz has been deleted"}
     
 
 # @app.route('/api/fetch_trivia', methods=['POST'])
@@ -225,6 +240,6 @@ def delete_quiz(user_id, quiz_id):
 
 
 if __name__ == "__main__":
-    setup_db()
+    db.setup_db()
     app.run(host="0.0.0.0", port=3000)
 
