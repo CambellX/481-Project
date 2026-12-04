@@ -18,8 +18,11 @@
         </div>
         <p id="err"></p>
 
-        <a class="api_link" href="/import_trivia">Want to use premade quizzes?</a>
+        {% if not quiz %}
+            <a class="api_link" href="/import_trivia">Want to use premade quizzes?</a>
+        {% endif %}
         <script src="../static/js/create-quiz.js"></script>
+
         <script>
             let add_questionEl = document.querySelector("#add_question")
             // easier in json and lets us easily add more types of questions in the future
@@ -62,6 +65,10 @@
                 e.preventDefault()
                 submitQuiz()
             })
+
+            if (EXISTING_QUIZ) {
+                EXISTING_QUIZ.questions.forEach(question => addMultipleChoiceQuestion(question))
+            }
         </script>
     </body>
 </html>

@@ -9,7 +9,7 @@
     <!-- Iterate through the quizzes and make a link for each one -->
     {% for quiz in quizzes %}
         <p>
-            <a href="/my_quizzes/{{quiz.id}}">{{quiz.title}}</a>
+            <a href="/my_quizzes/view/{{quiz.id}}">{{quiz.title}}</a>
             <small>Updated {{quiz.updated_at}}</small>
         </p>
     {% endfor %}

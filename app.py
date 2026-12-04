@@ -179,52 +179,25 @@ def import_trivia(user_id: str):
 @login_required
 def create_quiz_api(user_id: str):
     quiz_data = request.get_json()
-
-    name = str(quiz_data["name"]).strip()
-    if not name:
-        return {"error": "Add a quiz name!"}
-
-    if not quiz_data["questions"] or len(quiz_data["questions"]) == 0:
-        return {"error": "Can't submit empty quiz!"}
-
     # parse_quiz_data only returns something when an error happens
     error = quizzes.parse_quiz_data(quiz_data)
     if error:
-        return {"error": error}
+        return error
 
-    quiz_id = quizzes.create_quiz(user_id, name, quiz_data["questions"])
+    quiz_id = quizzes.create_quiz(user_id, quiz_data["name"], quiz_data["questions"])
     return {"id": quiz_id}
 
 # edits a quiz, need to fix this later since we got a mismatch 100% and its not that important rn
-@app.route('/edit/<quiz_id>', methods=['GET', 'POST'])
+@app.route('/my_quizzes/edit/<quiz_id>', methods=['GET'])
 @login_required
 def edit_quiz(user_id: str, quiz_id: str):
-    conn = db.get_conn()
-    cursor = conn.cursor()
-
-    # get the current quiz
-    quiz = cursor.execute(
-        "SELECT * FROM quizzes WHERE id = ? AND owner_id = ?", (quiz_id, user_id)
-    ).fetchone()
-
-    # if it doesnt exist then leave
-    if not quiz:
-        conn.close()
+    # check if the quiz exists
+    quiz = quizzes.get_quiz(user_id, quiz_id)
+    if not quiz: 
         return redirect("/dashboard")
 
-    # returns an array
-    if request.method == 'GET':
-        questions = cursor.execute(
-            "SELECT * FROM questions WHERE quiz_id = ? ORDER BY position", (quiz_id,)
-        ).fetchall()
-        conn.close()
-        return render_template('edit_quiz.html', quiz=quiz, questions=questions)
-
-    # do the rest later
-    data = request.get_json()
-
-    conn = db.get_conn()
-    cursor = conn.cursor()
+    # return the quiz and let the clientside do everything else
+    return render_template("edit_quiz.html", quiz=quiz)
 
 @app.route('/api/delete_quiz/<quiz_id>', methods=["POST"]) 
 @login_required
@@ -275,7 +248,7 @@ def my_quizzes(user_id: str):
     return render_template("my_quizzes.html", quizzes=quizzes.show_quizzes(user_id))
 
 # shows a specific quiz given a quiz_id
-@app.route("/my_quizzes/<quiz_id>", methods=["GET"])
+@app.route("/my_quizzes/view/<quiz_id>", methods=["GET"])
 @login_required
 def view_quiz(user_id: str, quiz_id: str):
     # obtain the quiz

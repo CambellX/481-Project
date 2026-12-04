@@ -34,9 +34,10 @@ def validate_question(question):
 
 # check if all the quiz data is valid
 def parse_quiz_data(quiz_data) -> str:
-    if not quiz_data["name"]: return {"error": "Add a quiz name!"}
-
-    questions = quiz_data["questions"]
+    if not str(quiz_data.get("name", "")).strip():
+        return {"error": "Add a quiz name!"}
+    
+    questions = quiz_data.get("questions", [])
 
     if not questions:
         return {"error": "Can't submit empty quiz!"}
@@ -105,7 +106,7 @@ def get_quiz(owner_id: str, quiz_id: str) -> dict | None:
     conn = db.get_conn()
 
     try:
-        # select the quiz's id, title, and update time 
+        # select the qui    z's id, title, and update time 
         quiz = conn.execute("SELECT id, title, updated_at FROM quizzes WHERE id = ? AND owner_id = ?", (quiz_id, owner_id),).fetchone()
         if not quiz: 
             return None
@@ -136,3 +137,36 @@ def get_quiz(owner_id: str, quiz_id: str) -> dict | None:
         )
     return response_json
 
+def update_quiz(owner_id: str, quiz_id: str, name: str, questions: list) -> bool:
+    conn = db.get_conn()
+    try:
+        # Check if the quiz exists
+        exists = conn.execute("SELECT 1 FROM quizzes WHERE id = ? AND owner_id = ?", (quiz_id, owner_id)).fetchone()
+        
+        if not exists:
+            return False
+
+        # update the title of the quiz and set the updated_at
+        conn.execute(
+            "UPDATE quizzes SET title = ?, updated_at = ? WHERE id = ?",
+            (name, int(time.time()), quiz_id),
+        )
+        # delete the questions of the quiz_id
+        conn.execute("DELETE FROM questions WHERE quiz_id = ?", (quiz_id,))
+
+        for i, question  in enumerate(questions):
+            conn.execute(
+                "INSERT INTO questions (quiz_id, position, text, choices, correct_index, time_limit) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (quiz_id, i, question["text"], json.dumps(question["choices"]), question["correct_index"], question.get("time_limit", 30)),
+            )
+        conn.commit()
+        
+    except Exception:
+        conn.rollback()
+        return False
+    
+    finally:
+        conn.close()
+    return True
+    
