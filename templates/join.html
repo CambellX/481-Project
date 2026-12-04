@@ -21,6 +21,23 @@
         <ul id="players"></ul>
     </div>
 
+    <div id="question-screen" hidden>
+        <p>Question <span id="q-number"></span> of <span id="q-total"></span></p>
+        <h2 id="q-text"></h2>
+        <div id="choices"></div>
+        <p>Time left: <span id="timer"></span></p>
+        <p id="status"></p>
+    </div>
+
+    <div id="result-screen" hidden>
+        <h2 id="result"></h2>
+        <p>Waiting for the next question...</p>
+    </div>
+
+    <div id="end-screen" hidden>
+        <h2>Game over! Thanks for playing.</h2>
+    </div>
+
     <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
     <script src="/static/js/player.js"></script>
 </body>

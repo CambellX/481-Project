@@ -24,3 +24,70 @@ socket.on("lobby_update", (names) => {
 socket.on("error_msg", (msg) => {
     alert(msg);
 });
+
+let countdown = null;
+
+// shows one screen and hides the others
+function showScreen(id) {
+    for (const screen of ["lobby-screen", "question-screen", "end-screen"]) {
+        document.getElementById(screen).hidden = (screen !== id);
+    }
+}
+
+document.querySelector("#start").addEventListener("click", () => {
+    socket.emit("host_start", { code: GAME_CODE });
+});
+
+document.querySelector("#next").addEventListener("click", () => {
+    socket.emit("host_next", { code: GAME_CODE });
+});
+
+// a new question started
+socket.on("question", (q) => {
+    showScreen("question-screen");
+    document.querySelector("#q-number").textContent = q.number;
+    document.querySelector("#q-total").textContent = q.total;
+    document.querySelector("#q-text").textContent = q.text;
+    document.querySelector("#answered").textContent = 0;
+    document.querySelector("#next").hidden = true;
+
+    const list = document.querySelector("#q-choices");
+    list.innerHTML = "";
+    for (const choice of q.choices) {
+        const li = document.createElement("li");
+        li.textContent = choice;
+        list.appendChild(li);
+    }
+
+    // count down every second
+    let timeLeft = q.time_limit;
+    document.querySelector("#timer").textContent = timeLeft;
+    clearInterval(countdown);
+    countdown = setInterval(() => {
+        timeLeft--;
+        document.querySelector("#timer").textContent = Math.max(timeLeft, 0);
+        if (timeLeft <= 0) {
+            clearInterval(countdown);
+        }
+    }, 1000);
+});
+
+socket.on("answer_count", (data) => {
+    document.querySelector("#answered").textContent = `${data.count} / ${data.total}`;
+});
+
+// time's up or everyone answered, show the right answer
+socket.on("question_over", (data) => {
+    clearInterval(countdown);
+    document.querySelector("#timer").textContent = 0;
+
+    const choices = document.querySelectorAll("#q-choices li");
+    choices[data.correct_index].textContent += " ✓";
+    choices[data.correct_index].style.fontWeight = "bold";
+
+    document.querySelector("#next").hidden = false;
+});
+
+socket.on("game_over", () => {
+    showScreen("end-screen");
+});

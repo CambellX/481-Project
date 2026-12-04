@@ -5,6 +5,7 @@ import string
 from flask import request
 from flask_socketio import join_room, emit
 import db
+import time
 
 # all running games, stored by join code
 games = {}
@@ -59,6 +60,49 @@ def player_names(game):
 
 # called from app.py so these events get attached to the server
 def register(socketio):
+    # moves to the next question and sends it to everyone in the game
+    def send_question(code):
+        game = games[code]
+        game["current"] += 1
+
+        # no questions left
+        if game["current"] >= len(game["questions"]):
+            game["state"] = "finished"
+            socketio.emit("game_over", to=code)
+            return
+
+        question = game["questions"][game["current"]]
+        game["state"] = "question"
+        game["answers"] = {}
+        game["question_start"] = time.time()
+
+        # leaving out correct_index on purpose so players can't cheat
+        socketio.emit("question", {
+            "number": game["current"] + 1,
+            "total": len(game["questions"]),
+            "text": question["text"],
+            "choices": question["choices"],
+            "time_limit": question["time_limit"],
+        }, to=code)
+
+        socketio.start_background_task(question_timer, code, game["current"])
+
+    # waits for the time limit, then ends the question
+    def question_timer(code, question_index):
+        game = games[code]
+        socketio.sleep(game["questions"][question_index]["time_limit"])
+
+        # only end it if it didn't already end early
+        if game["state"] == "question" and game["current"] == question_index:
+            end_question(code)
+
+    # tells everyone the right answer
+    def end_question(code):
+        game = games[code]
+        game["state"] = "results"
+        question = game["questions"][game["current"]]
+        socketio.emit("question_over", {"correct_index": question["correct_index"]}, to=code)
+
 
     # host page connects and claims its game
     @socketio.on("host_join")
@@ -93,8 +137,50 @@ def register(socketio):
 
         game["players"][request.sid] = {"name": name, "score": 0}
         join_room(code)
-        emit("joined", {"name": name})
+        emit("joined", {"name": name, "code": code})
         emit("lobby_update", player_names(game), to=code)
+
+    # host clicked start
+    @socketio.on("host_start")
+    def host_start(data):
+        code = data.get("code")
+        game = games.get(code)
+        if not game or request.sid != game["host_sid"] or game["state"] != "lobby":
+            return
+        send_question(code)
+
+    # host clicked next
+    @socketio.on("host_next")
+    def host_next(data):
+        code = data.get("code")
+        game = games.get(code)
+        if not game or request.sid != game["host_sid"] or game["state"] != "results":
+            return
+        send_question(code)
+
+    # a player picked an answer
+    @socketio.on("player_answer")
+    def player_answer(data):
+        code = data.get("code")
+        game = games.get(code)
+        if not game or game["state"] != "question":
+            return
+
+        # ignore people who arent in the game or already answered
+        if request.sid not in game["players"] or request.sid in game["answers"]:
+            return
+
+        game["answers"][request.sid] = {"choice": data.get("choice"), "time": time.time()}
+
+        # let the host see how many people have answered
+        socketio.emit("answer_count", {
+            "count": len(game["answers"]),
+            "total": len(game["players"]),
+        }, to=game["host_sid"])
+
+        # end early if everyone answered
+        if len(game["answers"]) >= len(game["players"]):
+            end_question(code)
 
     # someone closed their tab, kick from lobby
     @socketio.on("disconnect")
