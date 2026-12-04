@@ -1,3 +1,4 @@
+from __future__ import annotations # had to add this so it runs on older python versions (3.9)
 import json
 import time
 import uuid

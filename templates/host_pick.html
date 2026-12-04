@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Host a game</title>
+</head>
+
+<body>
+    <h1>Pick a quiz to host</h1>
+
+    {% for quiz in quizzes %}
+    <p>{{ quiz.title }} - <a href="/host/{{ quiz.id }}">Host</a></p>
+    {% endfor %}
+
+    {% if not quizzes %}
+    <p>You don't have any quizzes yet. <a href="/create_quiz">Make one</a></p>
+    {% endif %}
+
+    <a href="/dashboard">Back</a>
+</body>
+
+</html>

@@ -9,6 +9,8 @@ import re
 import db
 import quizzes
 import open_trivia
+from flask_socketio import SocketIO
+import game
 
 # This logs you out every time the server resets cuz new secret
 SECRET = secrets.token_urlsafe(32)
@@ -18,6 +20,8 @@ ALGO = "HS256"
 EMAIL_REGEX = r"^((?!\.)[\w\-_.]*[^.])(@\w+)(\.\w+(\.\w+)?[^.\W])$"
 
 app = Flask(__name__, template_folder="templates", static_folder="static")
+socketio = SocketIO(app)
+game.register(socketio)
 
 # function to determine if a user is logged in. return their user id if so
 def login_required(f):
@@ -282,7 +286,34 @@ def view_quiz(user_id: str, quiz_id: str):
     # render it, rest should be taken care of in jinja
     return render_template("view_quiz.html", quiz=quiz)
 
+# page where the user picks which of their quizzes to host
+@app.route('/host', methods=['GET'])
+@login_required
+def host_pick(user_id: str):
+    return render_template('host_pick.html', quizzes=quizzes.show_quizzes(user_id))
+
+# starts a live game for one of the users quizzes
+@app.route('/host/<quiz_id>', methods=['GET'])
+@login_required
+def host_game(user_id: str, quiz_id: str):
+    conn = db.get_conn()
+    quiz = conn.execute(
+        "SELECT title FROM quizzes WHERE id = ? AND owner_id = ?", (quiz_id, user_id)
+    ).fetchone()
+    conn.close()
+
+    if not quiz:
+        return redirect('/host')
+
+    code, host_key = game.create_game(quiz_id)
+    return render_template('host.html', title=quiz[0], code=code, host_key=host_key)
+
+# page where players join a game, no account needed
+@app.route('/join', methods=['GET'])
+def join_page():
+    return render_template('join.html')
+
+
 if __name__ == "__main__":
     db.setup_db()
-    app.run(host="0.0.0.0", port=3000)
-
+    socketio.run(app, host="0.0.0.0", port=3000, allow_unsafe_werkzeug=True)
