@@ -2,7 +2,7 @@ const socket = io();
 
 // tell the server this page is the host
 socket.on("connect", () => {
-    socket.emit("host_join", { code: GAME_CODE, host_key: HOST_KEY });
+    socket.emit("host_join", { code: GAME_CODE });
 });
 
 // redraw the player list whenever someone joins or leaves

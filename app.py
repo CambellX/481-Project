@@ -297,8 +297,21 @@ def host_game(user_id: str, quiz_id: str):
     if not quiz:
         return redirect('/host')
 
-    code, host_key = game.create_game(quiz_id)
-    return render_template('host.html', title=quiz[0], code=code, host_key=host_key)
+    code, host_key = game.create_game(quiz_id, quiz[0])
+
+    # host key goes in a cookie js cant read, then send them to the game page
+    response = redirect(f'/game/{code}')
+    response.set_cookie(f"host_{code}", host_key, httponly=True, samesite="Lax")
+    return response
+
+# the host's game page, refreshing this keeps the same game going
+@app.route('/game/<code>', methods=['GET'])
+@login_required
+def host_page(user_id: str, code: str):
+    current_game = game.games.get(code)
+    if not current_game or request.cookies.get(f"host_{code}") != current_game["host_key"]:
+        return redirect('/host')
+    return render_template('host.html', title=current_game["title"], code=code)
 
 # page where players join a game, no account needed
 @app.route('/join', methods=['GET'])

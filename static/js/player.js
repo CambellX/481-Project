@@ -4,6 +4,29 @@ let myName = null;
 let myChoice = null;
 let countdown = null;
 
+// sessionStorage keeps the game for this tab even after a refresh
+function saveSession(code, playerId) {
+    sessionStorage.setItem("quizSession", JSON.stringify({ code: code, player_id: playerId }));
+}
+
+function clearSession() {
+    sessionStorage.removeItem("quizSession");
+}
+
+// if this tab was already in a game, try to get back into it
+socket.on("connect", () => {
+    const saved = sessionStorage.getItem("quizSession");
+    if (saved) {
+        socket.emit("player_rejoin", JSON.parse(saved));
+    }
+});
+
+// the game is gone (server restarted or it ended), go back to the join screen
+socket.on("rejoin_failed", () => {
+    clearSession();
+    showScreen("join-screen");
+});
+
 // shows one screen and hides the others
 function showScreen(id) {
     for (const screen of ["join-screen", "lobby-screen", "question-screen", "result-screen", "end-screen"]) {
@@ -37,6 +60,7 @@ socket.on("join_error", (msg) => {
 socket.on("joined", (data) => {
     gameCode = data.code;
     myName = data.name;
+    saveSession(data.code, data.player_id);
     document.querySelector("#my-name").textContent = data.name;
     showScreen("lobby-screen");
 });
@@ -130,6 +154,7 @@ socket.on("question_over", (data) => {
 });
 
 socket.on("game_over", (data) => {
+    clearSession();
     showScreen("end-screen");
     const me = findMe(data.leaderboard);
     if (me) {

@@ -37,13 +37,15 @@ def make_code():
             return code
 
 # set up a new game and return its code and host key
-def create_game(quiz_id):
+def create_game(quiz_id, title):
     code = make_code()
     games[code] = {
+        "title": title,
         "host_key": secrets.token_urlsafe(16),
         "host_sid": None,
         "questions": load_questions(quiz_id),
-        "players": {},
+        "players": {},  # player id -> {"name", "score", "gained", "sid"}
+        "answers": {},
         "current": -1,
         "state": "lobby",
     }
@@ -54,7 +56,8 @@ def create_game(quiz_id):
 def player_names(game):
     names = []
     for player in game["players"].values():
-        names.append(player["name"])
+        if player["sid"] is not None:
+            names.append(player["name"])
     return names
 
 # players sorted by score, highest first
@@ -64,10 +67,29 @@ def leaderboard(game):
         board.append({
             "name": player["name"],
             "score": player["score"],
-            "gained": player.get("gained", 0),
+            "gained": player["gained"],
         })
     board.sort(key=lambda p: p["score"], reverse=True)
     return board
+
+# finds which player is using this connection
+def find_player_id(game, sid):
+    for player_id, player in game["players"].items():
+        if player["sid"] == sid:
+            return player_id
+    return None
+
+# info about the current question (time_limit is the seconds left)
+def question_info(game):
+    question = game["questions"][game["current"]]
+    time_left = question["time_limit"] - (time.time() - game["question_start"])
+    return {
+        "number": game["current"] + 1,
+        "total": len(game["questions"]),
+        "text": question["text"],
+        "choices": question["choices"],
+        "time_limit": max(round(time_left), 0),
+    }
 
 # called from app.py so these events get attached to the server
 def register(socketio):
@@ -82,19 +104,12 @@ def register(socketio):
             socketio.emit("game_over", {"leaderboard": leaderboard(game)}, to=code)
             return
 
-        question = game["questions"][game["current"]]
         game["state"] = "question"
         game["answers"] = {}
         game["question_start"] = time.time()
 
-        # leaving out correct_index on purpose so players cant cheat
-        socketio.emit("question", {
-            "number": game["current"] + 1,
-            "total": len(game["questions"]),
-            "text": question["text"],
-            "choices": question["choices"],
-            "time_limit": question["time_limit"],
-        }, to=code)
+        # question_info leaves out correct_index on purpose so players cant cheat
+        socketio.emit("question", question_info(game), to=code)
 
         socketio.start_background_task(question_timer, code, game["current"])
 
@@ -113,9 +128,9 @@ def register(socketio):
         game["state"] = "results"
         question = game["questions"][game["current"]]
 
-        for sid, player in game["players"].items():
+        for player_id, player in game["players"].items():
             player["gained"] = 0
-            answer = game["answers"].get(sid)
+            answer = game["answers"].get(player_id)
 
             # faster correct answers get more points (500 to 1000)
             if answer and answer["choice"] == question["correct_index"]:
@@ -130,19 +145,42 @@ def register(socketio):
             "leaderboard": leaderboard(game),
         }, to=code)
 
+    # catches up someone who just reconnected to whatever is happening now
+    def send_current_state(game, is_host=False):
+        if game["state"] == "lobby":
+            emit("lobby_update", player_names(game))
+
+        elif game["state"] == "question":
+            emit("question", question_info(game))
+            if is_host:
+                emit("answer_count", {"count": len(game["answers"]), "total": len(game["players"])})
+
+        elif game["state"] == "results":
+            info = question_info(game)
+            info["time_limit"] = 0
+            emit("question", info)
+            emit("question_over", {
+                "correct_index": game["questions"][game["current"]]["correct_index"],
+                "leaderboard": leaderboard(game),
+            })
+
+        elif game["state"] == "finished":
+            emit("game_over", {"leaderboard": leaderboard(game)})
+
     # host page connects and claims its game
     @socketio.on("host_join")
     def host_join(data):
         code = data.get("code")
         game = games.get(code)
 
-        if not game or data.get("host_key") != game["host_key"]:
+        # the host key comes from an httponly cookie so js on the page never sees it
+        if not game or request.cookies.get(f"host_{code}") != game["host_key"]:
             emit("error_msg", "Game not found")
             return
 
         game["host_sid"] = request.sid
         join_room(code)
-        emit("lobby_update", player_names(game))
+        send_current_state(game, is_host=True)
 
     # player enters a code and nickname
     @socketio.on("player_join")
@@ -161,10 +199,33 @@ def register(socketio):
             emit("join_error", "Pick a different nickname")
             return
 
-        game["players"][request.sid] = {"name": name, "score": 0}
+        # random id the browser saves so it can rejoin after a refresh
+        player_id = secrets.token_urlsafe(8)
+        game["players"][player_id] = {"name": name, "score": 0, "gained": 0, "sid": request.sid}
         join_room(code)
-        emit("joined", {"name": name, "code": code})
+        emit("joined", {"name": name, "code": code, "player_id": player_id})
         emit("lobby_update", player_names(game), to=code)
+
+    # player refreshed or lost connection and is coming back
+    @socketio.on("player_rejoin")
+    def player_rejoin(data):
+        code = data.get("code")
+        player_id = data.get("player_id")
+        game = games.get(code)
+
+        if not game or player_id not in game["players"]:
+            emit("rejoin_failed")
+            return
+
+        player = game["players"][player_id]
+        player["sid"] = request.sid
+        join_room(code)
+        emit("joined", {"name": player["name"], "code": code, "player_id": player_id})
+        send_current_state(game)
+
+        # show them in the lobby list again
+        if game["state"] == "lobby":
+            emit("lobby_update", player_names(game), to=code)
 
     # host clicked Start
     @socketio.on("host_start")
@@ -173,6 +234,11 @@ def register(socketio):
         game = games.get(code)
         if not game or request.sid != game["host_sid"] or game["state"] != "lobby":
             return
+
+        # drop anyone who left the lobby and never came back
+        for player_id in list(game["players"]):
+            if game["players"][player_id]["sid"] is None:
+                del game["players"][player_id]
 
         # if the host typed a time, use it for every question
         try:
@@ -204,10 +270,11 @@ def register(socketio):
             return
 
         # ignore people who arent in the game or already answered
-        if request.sid not in game["players"] or request.sid in game["answers"]:
+        player_id = find_player_id(game, request.sid)
+        if player_id is None or player_id in game["answers"]:
             return
 
-        game["answers"][request.sid] = {"choice": data.get("choice"), "time": time.time()}
+        game["answers"][player_id] = {"choice": data.get("choice"), "time": time.time()}
 
         # let the host see how many people have answered
         socketio.emit("answer_count", {
@@ -219,11 +286,16 @@ def register(socketio):
         if len(game["answers"]) >= len(game["players"]):
             end_question(code)
 
-    # someone closed their tab, kick from lobby
+    # someone closed their tab or lost connection
     @socketio.on("disconnect")
     def on_disconnect(*args):
         for code, game in games.items():
-            if request.sid in game["players"]:
-                del game["players"][request.sid]
+            player_id = find_player_id(game, request.sid)
+            if player_id is None:
+                continue
+
+            # keep their spot so they can rejoin, just mark them as gone
+            game["players"][player_id]["sid"] = None
+            if game["state"] == "lobby":
                 emit("lobby_update", player_names(game), to=code)
-                break
+            break
