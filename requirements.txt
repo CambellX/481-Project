@@ -1,0 +1,4 @@
+flask
+requests
+pyjwt
+flask-socketio

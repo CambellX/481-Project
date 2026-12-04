@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Host - {{ title }}</title>
+</head>
+
+<body>
+    <h1>{{ title }}</h1>
+    <p>Go to <strong>localhost:3000/join</strong> and enter this code:</p>
+    <h2>{{ code }}</h2>
+
+    <h3>Players (<span id="count">0</span>)</h3>
+    <ul id="players"></ul>
+    <button id="start" disabled>Start game</button>
+
+    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+    <script>
+        const GAME_CODE = "{{ code }}";
+        const HOST_KEY = "{{ host_key }}";
+    </script>
+    <script src="/static/js/host.js"></script>
+</body>
+
+</html>
