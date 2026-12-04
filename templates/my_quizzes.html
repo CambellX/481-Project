@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>My Quizzes</title>
+</head>
+<body>
+    <h1>My Quizzes</h1>
+    <!-- Iterate through the quizzes and make a link for each one -->
+    {% for quiz in quizzes %}
+        <p>
+            <a href="/my_quizzes/{{quiz.id}}">{{quiz.title}}</a>
+            <small>Updated {{quiz.updated_at}}</small>
+        </p>
+    {% endfor %}
+</body>
+</html>

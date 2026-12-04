@@ -4,27 +4,32 @@ import uuid
 import db
 
 # helper to parse_quiz_data. ensures a question is legit.
-# surely theres a better way to do this
 def validate_question(question):
     # check if the input is a dict
     if not isinstance(question, dict):
         return "Malformed input"
 
     # check if the question's text is empty or not a string
-    if not isinstance(question["text"], str) or not question["text"].strip():
+    text = question.get('text', '')
+    if not isinstance(text, str) or not text.strip():
         return "Question text is empty!"
 
+    choices = question.get('choices', [])
     # check if the question's choices are not a list or empty
-    if not isinstance(question["choices"], list) or len(question["choices"]) == 0:
+    if not isinstance(choices, list) or len(choices) == 0:
         return "Invalid choices!"
 
     # check if the correct index is an int and is within bounds
-    if not isinstance(question["correct_index"], int) or not (0 <= question["correct_index"] < len(question["choices"])):
+    correct_index = question.get('correct_index', -1)
+    if not isinstance(correct_index, int) or not (0 <= correct_index < len(choices)):
         return "Invalid correct answer!"
 
     # check if the time limit is an integer
-    if not isinstance(question["time_limit"], int):
+    time_limit = question.get('time_limit', 30)
+    if not isinstance(time_limit, int):
         return "Time limit must be an integer!"
+    
+    return None
 
 # check if all the quiz data is valid
 def parse_quiz_data(quiz_data) -> str:
@@ -77,8 +82,56 @@ def create_quiz(owner_id: str, name: str, questions: list) -> str:
 def show_quizzes(owner_id: str) -> list[dict]:
     conn = db.get_conn()
     try:
-        fetched_quizzes = conn.execute("SELECT id, title FROM quizzes WHERE owner_id = ? ORDER BY updated_at DESC", (owner_id,)).fetchall()
-    finally: conn.close()
+        # fetch quizzes sorted by update time
+        response = conn.execute("SELECT id, title, updated_at FROM quizzes WHERE owner_id = ? ORDER BY updated_at DESC", (owner_id,),).fetchall()
+    finally:
+        conn.close()
 
-    # fetchall returns an array so iterate through it
-    return [{"id": quiz[0], "title": quiz[1]} for quiz in fetched_quizzes]
+    # return a list of the id, title, and update time of all the quizzes
+    quizzes = []
+    for quiz in response:
+        quizzes.append(
+            {
+                "id": quiz[0],
+                "title": quiz[1],
+                "updated_at": quiz[2]
+            })
+        
+    return quizzes
+
+# obtains a single quiz from the db
+def get_quiz(owner_id: str, quiz_id: str) -> dict | None:
+    conn = db.get_conn()
+
+    try:
+        # select the quiz's id, title, and update time 
+        quiz = conn.execute("SELECT id, title, updated_at FROM quizzes WHERE id = ? AND owner_id = ?", (quiz_id, owner_id),).fetchone()
+        if not quiz: 
+            return None
+
+        # obtain the questions that are tied to the quiz_id
+        questions = conn.execute("SELECT text, choices, correct_index, time_limit FROM questions WHERE quiz_id = ? ORDER BY position", (quiz_id,),).fetchall()
+
+
+    finally:
+        conn.close()
+
+    response_json = {
+        "id": quiz[0],
+        "title": quiz[1],
+        "updated_at": quiz[2],
+        "questions": []
+    }
+
+    # loop through the questions and the fetched data to the output
+    for question in questions:
+        response_json["questions"].append(
+            {
+                "text": question[0],
+                "choices": json.loads(question[1]), # choices is json but fetching it returns a string
+                "correct_index": question[2],
+                "time_limit": question[3]
+            }
+        )
+    return response_json
+

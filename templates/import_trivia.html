@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <style>
+
+    </style>
+</head>
+<body>
+    <h1>Import from Open Trivia</h1>
+
+    <input type="text" id="quiz_name" placeholder="Quiz name">
+    <select id="category">
+        <option value="">Any category</option>
+    </select>
+
+    <input type="number" id="num_questions" min="1" max="50" value="10">
+
+    <select id="difficulty">
+        <option value="">Any difficulty</option>
+        <option value="easy">Easy</option>
+        <option value="medium">Medium</option>
+        <option value="hard">Hard</option>
+    </select>
+
+    <select id="type">
+        <option value="multiple">Multiple choice</option>
+    </select>
+
+    <button id="import_button">Import</button>
+
+    <p id="message"></p>
+
+    <script src="../static/js/import-trivia.js"></script>
+</body>
+</html>
