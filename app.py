@@ -1,5 +1,4 @@
 from flask import Flask, render_template, request, make_response, redirect
-import requests
 import jwt
 import hashlib
 import secrets
@@ -9,6 +8,7 @@ from functools import wraps
 import re
 import db
 import quizzes
+import open_trivia
 
 # This logs you out every time the server resets cuz new secret
 SECRET = secrets.token_urlsafe(32)
@@ -16,8 +16,6 @@ ALGO = "HS256"
 
 #taken from https://regex101.com/library/SOgUIV
 EMAIL_REGEX = r"^((?!\.)[\w\-_.]*[^.])(@\w+)(\.\w+(\.\w+)?[^.\W])$"
-
-OPEN_TRIVIA_URL = "https://opentdb.com/api_config.php"
 
 app = Flask(__name__, template_folder="templates", static_folder="static")
 
@@ -55,7 +53,8 @@ def getLoggedInUser():
         return None
 
     conn = db.get_conn()
-    user = conn.execute("SELECT id, username FROM users WHERE id = ?", (decoded_token,)).fetchone()
+    # get the user via their id
+    user = conn.execute("SELECT id, username FROM users WHERE id = ?", (decoded_token['sub'],)).fetchone()
     conn.close()
 
     if not user: return None
@@ -166,6 +165,11 @@ def dashboard(user_id: str):
 def create_quiz(user_id: str):
     return render_template("create_quiz.html")
 
+@app.route('/import_trivia', methods=['GET'])
+@login_required
+def import_trivia(user_id: str):
+    return render_template('import_trivia.html')
+
 # creates a quiz, relies on quizzes.py to handle most of the functionality.
 @app.route('/api/create_quiz', methods=['POST'])
 @login_required
@@ -174,15 +178,15 @@ def create_quiz_api(user_id: str):
 
     name = str(quiz_data["name"]).strip()
     if not name:
-        return {"Error": "Add a quiz name!"}
+        return {"error": "Add a quiz name!"}
 
     if not quiz_data["questions"] or len(quiz_data["questions"]) == 0:
-        return {"Error: Can't submit empty quiz!"}
+        return {"error": "Can't submit empty quiz!"}
 
     # parse_quiz_data only returns something when an error happens
     error = quizzes.parse_quiz_data(quiz_data)
     if error:
-        return {"Error": error}
+        return {"error": error}
 
     quiz_id = quizzes.create_quiz(user_id, name, quiz_data["questions"])
     return {"id": quiz_id}
@@ -232,12 +236,51 @@ def delete_quiz(user_id: str, quiz_id: str):
         return {"Error": "Failed to delete quiz"}
 
     return {"Result": "Quiz has been deleted"}
-    
 
-# @app.route('/api/fetch_trivia', methods=['POST'])
-# @login_required
-# def fetch_trivia(user_id, quiz_id):
+# api to get all available categories
+@app.route('/api/fetch_trivia_categories', methods=['GET'])
+@login_required
+def fetch_trivia_categories(user_id):
+    categories = open_trivia.get_open_trivia_categories()
+    return categories
 
+@app.route('/api/fetch_trivia_questions', methods=['POST'])
+@login_required
+def fetch_trivia_questions(user_id):
+    input_json = request.get_json()
+
+    # validator only returns something if an error occured
+    error = open_trivia.validate_trivia_parameters(input_json)
+    # so if the error exists then something bad happened
+    if error: 
+        return {"error": error}
+
+    num_questions = input_json.get('num_questions', 10)
+    category = input_json.get('category')
+    difficulty = input_json.get('difficulty')
+    question_type = input_json.get('type')
+
+    # fetch opentrivia for the questions (they also rate limit if ur too fast)
+    questions = open_trivia.fetch_trivia_question(num_questions, category, difficulty, question_type)
+    return {"questions": questions}
+
+# shows all quizzes that a user owns
+@app.route("/my_quizzes", methods=["GET"])
+@login_required
+def my_quizzes(user_id: str):
+    return render_template("my_quizzes.html", quizzes=quizzes.show_quizzes(user_id))
+
+# shows a specific quiz given a quiz_id
+@app.route("/my_quizzes/<quiz_id>", methods=["GET"])
+@login_required
+def view_quiz(user_id: str, quiz_id: str):
+    # obtain the quiz
+    quiz = quizzes.get_quiz(user_id, quiz_id)
+    if not quiz:
+        return redirect("/my_quizzes")
+
+    # render it, rest should be taken care of in jinja
+    return render_template("view_quiz.html", quiz=quiz)
 
 if __name__ == "__main__":
     db.setup_db()
