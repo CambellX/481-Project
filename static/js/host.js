@@ -27,6 +27,17 @@ socket.on("error_msg", (msg) => {
 
 let countdown = null;
 
+// fills a list with the first "count" players from the leaderboard
+function showLeaderboard(listId, board, count) {
+    const list = document.getElementById(listId);
+    list.innerHTML = "";
+    for (const player of board.slice(0, count)) {
+        const li = document.createElement("li");
+        li.textContent = `${player.name} - ${player.score} pts`;
+        list.appendChild(li);
+    }
+}
+
 // shows one screen and hides the others
 function showScreen(id) {
     for (const screen of ["lobby-screen", "question-screen", "end-screen"]) {
@@ -35,7 +46,10 @@ function showScreen(id) {
 }
 
 document.querySelector("#start").addEventListener("click", () => {
-    socket.emit("host_start", { code: GAME_CODE });
+    socket.emit("host_start", {
+        code: GAME_CODE,
+        time_limit: document.querySelector("#time-override").value,
+    });
 });
 
 document.querySelector("#next").addEventListener("click", () => {
@@ -50,6 +64,7 @@ socket.on("question", (q) => {
     document.querySelector("#q-text").textContent = q.text;
     document.querySelector("#answered").textContent = 0;
     document.querySelector("#next").hidden = true;
+    document.querySelector("#leaderboard-box").hidden = true;
 
     const list = document.querySelector("#q-choices");
     list.innerHTML = "";
@@ -85,9 +100,13 @@ socket.on("question_over", (data) => {
     choices[data.correct_index].textContent += " ✓";
     choices[data.correct_index].style.fontWeight = "bold";
 
+    showLeaderboard("leaderboard", data.leaderboard, 5);
+    document.querySelector("#leaderboard-box").hidden = false;
+
     document.querySelector("#next").hidden = false;
 });
 
-socket.on("game_over", () => {
+socket.on("game_over", (data) => {
     showScreen("end-screen");
+    showLeaderboard("podium", data.leaderboard, 3);
 });

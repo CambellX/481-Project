@@ -57,6 +57,17 @@ def player_names(game):
         names.append(player["name"])
     return names
 
+# players sorted by score, highest first
+def leaderboard(game):
+    board = []
+    for player in game["players"].values():
+        board.append({
+            "name": player["name"],
+            "score": player["score"],
+            "gained": player.get("gained", 0),
+        })
+    board.sort(key=lambda p: p["score"], reverse=True)
+    return board
 
 # called from app.py so these events get attached to the server
 def register(socketio):
@@ -68,7 +79,7 @@ def register(socketio):
         # no questions left
         if game["current"] >= len(game["questions"]):
             game["state"] = "finished"
-            socketio.emit("game_over", to=code)
+            socketio.emit("game_over", {"leaderboard": leaderboard(game)}, to=code)
             return
 
         question = game["questions"][game["current"]]
@@ -76,7 +87,7 @@ def register(socketio):
         game["answers"] = {}
         game["question_start"] = time.time()
 
-        # leaving out correct_index on purpose so players can't cheat
+        # leaving out correct_index on purpose so players cant cheat
         socketio.emit("question", {
             "number": game["current"] + 1,
             "total": len(game["questions"]),
@@ -92,17 +103,32 @@ def register(socketio):
         game = games[code]
         socketio.sleep(game["questions"][question_index]["time_limit"])
 
-        # only end it if it didn't already end early
+        # only end it if it didnt already end early
         if game["state"] == "question" and game["current"] == question_index:
             end_question(code)
 
-    # tells everyone the right answer
+    # gives out points and tells everyone the right answer
     def end_question(code):
         game = games[code]
         game["state"] = "results"
         question = game["questions"][game["current"]]
-        socketio.emit("question_over", {"correct_index": question["correct_index"]}, to=code)
 
+        for sid, player in game["players"].items():
+            player["gained"] = 0
+            answer = game["answers"].get(sid)
+
+            # faster correct answers get more points (500 to 1000)
+            if answer and answer["choice"] == question["correct_index"]:
+                time_taken = answer["time"] - game["question_start"]
+                fraction = min(time_taken / question["time_limit"], 1)
+                points = round(1000 - 500 * fraction)
+                player["gained"] = points
+                player["score"] += points
+
+        socketio.emit("question_over", {
+            "correct_index": question["correct_index"],
+            "leaderboard": leaderboard(game),
+        }, to=code)
 
     # host page connects and claims its game
     @socketio.on("host_join")
@@ -140,13 +166,24 @@ def register(socketio):
         emit("joined", {"name": name, "code": code})
         emit("lobby_update", player_names(game), to=code)
 
-    # host clicked start
+    # host clicked Start
     @socketio.on("host_start")
     def host_start(data):
         code = data.get("code")
         game = games.get(code)
         if not game or request.sid != game["host_sid"] or game["state"] != "lobby":
             return
+
+        # if the host typed a time, use it for every question
+        try:
+            seconds = int(data.get("time_limit"))
+        except (TypeError, ValueError):
+            seconds = None
+
+        if seconds and 5 <= seconds <= 300:
+            for question in game["questions"]:
+                question["time_limit"] = seconds
+
         send_question(code)
 
     # host clicked next
