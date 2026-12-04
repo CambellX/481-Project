@@ -4,9 +4,10 @@ let questions_divEl = document.querySelector("#questions")
 
 /*
     Adds a multiple choice question option to the quiz. Makes a new div under the questions and gives a textbox
-    for the question text and 4 default options for selection.
+    for the question text and 4 default options for selection. This function doubles to add an empty MCQ question 
+    and to auto create questions to edit existing quizzes
 */
-function addMultipleChoiceQuestion() {
+function addMultipleChoiceQuestion(initial_question = {}) {
     const question_number = num_of_questions++
     const newDiv = document.createElement("div")
 
@@ -34,8 +35,22 @@ function addMultipleChoiceQuestion() {
         optionsEl.append(row)
     }
 
+    const choice_count = initial_question.choices?.length || 4 // If a saved question was passed in, set it to that length. Otherwise, 4 by default
+
     //add 4 options as a default
-    for (let i = 0; i < 4; i++) add_option()
+    for (let i = 0; i < choice_count; i++) add_option()
+    
+    if (initial_question.text) {
+        //set all the question text, time limit, and correct answer to the same as that of the saved question
+        newDiv.querySelector(".question_text").value = initial_question.text
+        newDiv.querySelector(".time_limit").value = initial_question.time_limit
+        // go through the empty choices, setting each one to be the saved question's choices
+        newDiv.querySelectorAll(".q_option").forEach(
+            (choice, i) => {
+                choice.value = initial_question.choices[i]
+            })
+        newDiv.querySelectorAll("input[type='radio']")[initial_question.correct_index].checked = true
+    }
 
     // make the add and remove buttons work
     newDiv.querySelector(".add_option").onclick = add_option
@@ -98,7 +113,6 @@ async function submitQuiz() {
         "name": document.querySelector("#quiz_name").value,
         questions: []
     }
-    // TODO: Make this work for not just multiple choice
     for (const questionEl of questions) {
         const text = questionEl.querySelector(".question_text").value ?? ""
         const base_info = {text, time_limit: Number(questionEl.querySelector(".time_limit").value)}
@@ -106,7 +120,7 @@ async function submitQuiz() {
         if (questionEl.classList.contains("multiple-choice")) {
             json.questions.push({
                 type: "multiple_choice",
-                ...base_info, //put in all the base info. TODO: add time_limit to base_info
+                ...base_info, 
                 choices: [...questionEl.querySelectorAll(".q_option")].map(el => el.value), // select all of the choices mapped to their values
                 correct_index: Number(questionEl.querySelector("input[type='radio']:checked").value), //get the checked answer choice
             })
@@ -120,14 +134,18 @@ async function submitQuiz() {
         }
     }
     try {
-        const response = await fetch("/api/create_quiz", {
+        // Either fetch /api/edit/<quiz_id> if we're editing a quiz or /api/create_quiz if we're making a brand new one.
+        // To do this, use the SUBMIT_URL variable defined in create_quiz.html
+        const response = await fetch(SUBMIT_URL, {
         method: "POST",
         headers: {"Content-Type": "application/json"},
         body: JSON.stringify(json)
         })
 
-        if (response.error) {
-            document.querySelector("#err").innerText = response.error
+        const data = await response.json()
+        if (data.error) {
+            document.querySelector("#err").innerText = data.error
+            return
         }
 
         window.location.href="/dashboard"

@@ -167,7 +167,7 @@ def dashboard(user_id: str):
 @app.route('/create_quiz', methods=['GET'])
 @login_required
 def create_quiz(user_id: str):
-    return render_template("create_quiz.html")
+    return render_template("create_quiz.html", quiz=None)
 
 @app.route('/import_trivia', methods=['GET'])
 @login_required
@@ -197,7 +197,26 @@ def edit_quiz(user_id: str, quiz_id: str):
         return redirect("/dashboard")
 
     # return the quiz and let the clientside do everything else
-    return render_template("edit_quiz.html", quiz=quiz)
+    return render_template("create_quiz.html", quiz=quiz)
+
+# edit a quiz. Takes an input dict (the same as create_quiz)
+@app.route('/api/edit_quiz/<quiz_id>', methods=['POST'])
+@login_required
+def edit_quiz_api(user_id: str, quiz_id: str):
+    # get the input body
+    quiz_data = request.get_json()
+
+    # check if the input is valid
+    error = quizzes.parse_quiz_data(quiz_data)
+    if error:
+        return error
+
+    # call update_quiz to edit the quiz.
+    name = str(quiz_data["name"]).strip()
+    if not quizzes.update_quiz(user_id, quiz_id, name, quiz_data["questions"]):
+        return {"error": "Quiz not found"}
+
+    return {"id": quiz_id}
 
 @app.route('/api/delete_quiz/<quiz_id>', methods=["POST"]) 
 @login_required

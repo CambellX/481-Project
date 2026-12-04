@@ -36,7 +36,7 @@ def validate_question(question):
 def parse_quiz_data(quiz_data) -> str:
     if not str(quiz_data.get("name", "")).strip():
         return {"error": "Add a quiz name!"}
-    
+
     questions = quiz_data.get("questions", [])
 
     if not questions:
@@ -106,14 +106,13 @@ def get_quiz(owner_id: str, quiz_id: str) -> dict | None:
     conn = db.get_conn()
 
     try:
-        # select the qui    z's id, title, and update time 
+        # select the quiz's id, title, and update time 
         quiz = conn.execute("SELECT id, title, updated_at FROM quizzes WHERE id = ? AND owner_id = ?", (quiz_id, owner_id),).fetchone()
-        if not quiz: 
+        if not quiz:
             return None
 
         # obtain the questions that are tied to the quiz_id
         questions = conn.execute("SELECT text, choices, correct_index, time_limit FROM questions WHERE quiz_id = ? ORDER BY position", (quiz_id,),).fetchall()
-
 
     finally:
         conn.close()
@@ -154,6 +153,7 @@ def update_quiz(owner_id: str, quiz_id: str, name: str, questions: list) -> bool
         # delete the questions of the quiz_id
         conn.execute("DELETE FROM questions WHERE quiz_id = ?", (quiz_id,))
 
+        # iterate through the questions and insert them into the DB.
         for i, question  in enumerate(questions):
             conn.execute(
                 "INSERT INTO questions (quiz_id, position, text, choices, correct_index, time_limit) "

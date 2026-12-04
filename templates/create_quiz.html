@@ -11,7 +11,7 @@
             <input type="text" id="quiz_name" name="quiz_name" value="Untitled Quiz" required>
             <div id="questions"></div>
             <button type="button" id="add_question">Add question</button>
-            <button type="submit" id="create_quiz">Create quiz</button>
+            <button type="submit" id="create_quiz">Save quiz</button>
         </form>
         <div id="question_selection">
             <div id="pick_question_type" hidden></div>
@@ -21,7 +21,16 @@
         {% if not quiz %}
             <a class="api_link" href="/import_trivia">Want to use premade quizzes?</a>
         {% endif %}
-        <script src="../static/js/create-quiz.js"></script>
+        <script src="/static/js/create-quiz.js"></script>
+
+        <script>
+            // get the passed in quiz if we're editing an existing quiz
+            const EXISTING_QUIZ = {{quiz | tojson}}
+
+            // determine which url to submit the quiz data to
+            const SUBMIT_URL = EXISTING_QUIZ ? `/api/edit_quiz/${EXISTING_QUIZ.id}` : "/api/create_quiz";
+
+        </script>
 
         <script>
             let add_questionEl = document.querySelector("#add_question")
