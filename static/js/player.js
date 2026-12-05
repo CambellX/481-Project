@@ -166,3 +166,9 @@ socket.on("game_over", (data) => {
             `You finished #${me.rank} with ${me.player.score} points!`;
     }
 });
+
+// if the link had a code in it (from the qr code), fill it in
+const codeFromLink = new URLSearchParams(window.location.search).get("code");
+if (codeFromLink) {
+    document.querySelector("#code").value = codeFromLink;
+}

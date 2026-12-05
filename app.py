@@ -11,6 +11,7 @@ import quizzes
 import open_trivia
 from flask_socketio import SocketIO
 import game
+import socket
 
 # This logs you out every time the server resets cuz new secret
 SECRET = secrets.token_urlsafe(32)
@@ -64,6 +65,17 @@ def getLoggedInUser():
     if not user: return None
 
     return {"id": user[0], "username": user[1]}
+
+# finds this computers address on the wifi so other devices can connect
+def get_local_ip():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("8.8.8.8", 80))  # doesnt actually send anything
+        return s.getsockname()[0]
+    except Exception:
+        return "localhost"
+    finally:
+        s.close()
 
 #https://flask.palletsprojects.com/en/stable/templating/
 @app.context_processor
@@ -304,14 +316,20 @@ def host_game(user_id: str, quiz_id: str):
     response.set_cookie(f"host_{code}", host_key, httponly=True, samesite="Lax")
     return response
 
-# the host's game page, refreshing this keeps the same game going
+# the hosts game page, refreshing this keeps the same game going
 @app.route('/game/<code>', methods=['GET'])
 @login_required
 def host_page(user_id: str, code: str):
     current_game = game.games.get(code)
     if not current_game or request.cookies.get(f"host_{code}") != current_game["host_key"]:
         return redirect('/host')
-    return render_template('host.html', title=current_game["title"], code=code)
+    # if the host opened the site on localhost, show the wifi address instead
+    address = request.host
+    if address.startswith("localhost") or address.startswith("127.0.0.1"):
+        address = f"{get_local_ip()}:3000"
+    join_url = f"{request.scheme}://{address}/join"
+
+    return render_template('host.html', title=current_game["title"], code=code, join_url=join_url)
 
 # page where players join a game, no account needed
 @app.route('/join', methods=['GET'])

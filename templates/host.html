@@ -10,8 +10,9 @@
     <h1>{{ title }}</h1>
 
     <div id="lobby-screen">
-        <p>Go to <strong>localhost:3000/join</strong> and enter this code:</p>
+        <p>Go to <strong>{{ join_url }}</strong> and enter this code:</p>
         <h2>{{ code }}</h2>
+        <div id="qr"></div>
 
         <h3>Players (<span id="count">0</span>)</h3>
         <ul id="players"></ul>
@@ -42,9 +43,11 @@
         <a href="/dashboard">Back to dashboard</a>
     </div>
 
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
     <script>
         const GAME_CODE = "{{ code }}";
+        const JOIN_URL = "{{ join_url }}";
     </script>
     <script src="/static/js/host.js"></script>
 </body>

@@ -110,3 +110,10 @@ socket.on("game_over", (data) => {
     showScreen("end-screen");
     showLeaderboard("podium", data.leaderboard, 3);
 });
+
+// qr code that opens the join page with the code already filled in
+new QRCode(document.querySelector("#qr"), {
+    text: `${JOIN_URL}?code=${GAME_CODE}`,
+    width: 160,
+    height: 160,
+});
