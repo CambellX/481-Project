@@ -3,6 +3,7 @@ let gameCode = null;
 let myName = null;
 let myChoice = null;
 let countdown = null;
+let currentChoices = [];
 
 // sessionStorage keeps the game for this tab even after a refresh
 function saveSession(code, playerId) {
@@ -79,6 +80,7 @@ socket.on("lobby_update", (names) => {
 // a new question started, show the answer buttons
 socket.on("question", (q) => {
     myChoice = null;
+    currentChoices = q.choices;
     showScreen("question-screen");
     document.querySelector("#q-number").textContent = q.number;
     document.querySelector("#q-total").textContent = q.total;
@@ -132,6 +134,8 @@ socket.on("question_over", (data) => {
     }
 
     document.querySelector("#result").textContent = message;
+    document.querySelector("#correct-answer").textContent =
+        `Correct answer: ${currentChoices[data.correct_index]}`;
 
     const me = findMe(data.leaderboard);
     if (me) {
