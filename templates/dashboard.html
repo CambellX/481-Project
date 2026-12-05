@@ -8,6 +8,7 @@
 
 <body>
     <h1>Dashboard</h1>
+    <p>Welcome, {{ current_user().username }}!</p>
 
     <nav>
         <a href="/my_quizzes">My quizzes</a>
@@ -16,17 +17,6 @@
         <a href="/host">Host a game!</a>
         <a href="/api/logout">Log out</a>
     </nav>
-
-    <h2>Your quizzes</h2>
-    {% for quiz in my_quizzes %}
-    <p>
-        {{ quiz.title }} -
-        <a href="/my_quizzes/{{ quiz.id }}">View</a>
-        <a href="/host/{{ quiz.id }}">Host</a>
-    </p>
-    {% else %}
-    <p>No quizzes yet. <a href="/create_quiz">Make one!</a></p>
-    {% endfor %}
 </body>
 
 </html>
