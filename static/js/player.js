@@ -114,9 +114,10 @@ function pickAnswer(index) {
     myChoice = index;
     socket.emit("player_answer", { code: gameCode, choice: index });
 
-    for (const button of document.querySelectorAll("#choices button")) {
-        button.disabled = true;
-    }
+    document.querySelectorAll("#choices button").forEach((b, i) => {
+        b.disabled = true;
+        if (i === index) b.classList.add("picked");
+    });
     document.querySelector("#status").textContent = "Answer locked in!";
 }
 
