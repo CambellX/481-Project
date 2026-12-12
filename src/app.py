@@ -186,7 +186,7 @@ def create_quiz(user_id: str):
 def import_trivia(user_id: str):
     return render_template('import_trivia.html')
 
-# creates a quiz, relies on quizzes.py to handle most of the functionality.
+# Helper api to create a quiz. See quiz.py for technical technical info.
 @app.route('/api/create_quiz', methods=['POST'])
 @login_required
 def create_quiz_api(user_id: str):

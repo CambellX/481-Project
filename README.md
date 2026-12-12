@@ -17,7 +17,15 @@ pip install -r requirements.txt
 python app.py
 ```
 
-Then open http://localhost:3000. The database is created automatically on the first run.
+Then open http://localhost:3000.
+
+Otherwise, 
+
+```
+git clone https://github.com/CambellX/481-project.git
+docker build -t app 481-project
+docker run -p 3000:3000 app
+```
 
 ## How to Use
 

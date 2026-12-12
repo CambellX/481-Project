@@ -4,28 +4,23 @@
     <link rel="stylesheet" href="/static/css/style.css">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta charset="UTF-8">
-        <style>
-            .register_link {
-                size: 10;
-                color: blue;
-            }
-        </style>
     </head>
     <body>
         <div id="div">
-            <h1> Login </h1>
-            <form action="/login" method="POST">
+            <h1> Register </h1>
+            <form action="/register" method="POST">
                 <div class="inputs">
                     <label> Username </label>
                     <input type="text" id="username" name="username" placeholder="username" required>
-                </div>  
-                <div class="inputs">
+
                     <label> Password </label>
-                    <input type="text" id="pasword" name="password" placeholder="password" required>
+                    <input type="password" id="pasword" name="password" placeholder="password" required>
+
+                    <label> Email </label>
+                    <input type="text" id="email" name="email" placeholder="email" required>
                 </div>
                 <input type="submit" value="Submit">
             </form>
-            <div class="register_link"><a href="/register">Don't have an account? Register here!</a></div>
             <p>{{message}}</p>
         </div>
     </body>
