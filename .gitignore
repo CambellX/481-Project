@@ -1,4 +1,8 @@
 __pycache__/
+*.pyc
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+database.db
 .venv/
-.DS_Storedatabase.db
-*.db
